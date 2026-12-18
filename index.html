@@ -290,6 +290,14 @@ a{color:inherit}
 .seg{display:inline-flex;background:var(--pill);border-radius:999px;padding:3px;gap:2px;flex:none}
 .seg button{min-height:38px;padding:0 12px;white-space:nowrap;border-radius:999px;border:0;background:transparent;color:var(--muted);font:500 .74rem/1 var(--sans);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--pill)}
+.wkp{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--pill)}
+.wkp button{min-height:34px;min-width:34px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:500 .78rem/1 var(--sans);cursor:pointer;white-space:nowrap}
+.wkp button.lab{padding:0 10px;min-width:118px;font-variant-numeric:tabular-nums}
+.wkp button:not(.lab){font-size:1.05rem}
+.wkp button:disabled{cursor:default}
+.wkp button:not(.lab):disabled{opacity:.3}
+.wkp button:not(:disabled):hover{background:var(--panel)}
+.wkp button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .mseg{display:flex;width:100%;margin-bottom:10px}
 .mseg button{flex:1;min-width:0;min-height:34px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .mseg button i{font:500 .66rem/1 var(--mono);font-style:normal;opacity:.6}
@@ -565,6 +573,7 @@ var S={cal:{data:null,at:0,err:null,server:'Google Calendar',tool:'list_events'}
        lin:{data:null,at:0,err:null,server:'Linear',tool:'list_issues',more:false,filter:'act'},
        cla:{data:null,at:0,err:null,server:'Claude Code Remote',tool:'list_triggers',off:false},
        ntf:{data:null,at:0,err:null,server:'Linear',tool:'get_notifications'},
+       wk:{data:null,at:0,err:null,server:'Google Calendar',tool:'list_events'},
        done:{data:null,at:0,err:null,server:'Linear',tool:'list_issues',more:false,range:'week',team:'all'}};
 var mcp=null,unsub={},noMcpMsg='';
 function blank(s){return s.err||noMcpMsg||s.off?'—':'…'}
@@ -618,7 +627,7 @@ function renderCalTile(){var c=S.cal,now=new Date(),join=$('cal-join');
 var RSVP={};
 function respond(e,status){if(!mcp||!e.id||(RSVP[e.id]&&RSVP[e.id].pending))return;RSVP[e.id]={pending:true,msg:'Enviando respuesta'};if(sel==='cal')renderLower();
   mcp.callTool('Google Calendar','respond_to_event',{eventId:e.id,responseStatus:status},{cache:false}).then(function(){delete RSVP[e.id];
-      if(status==='declined'){S.cal.data=(S.cal.data||[]).filter(function(x){return x!==e})}else{e.rs=status}
+      if(status==='declined'){S.cal.data=(S.cal.data||[]).filter(function(x){return x!==e});if(S.wk.data)S.wk.data=S.wk.data.filter(function(x){return x!==e})}else{e.rs=status}
       renderCalTile();renderHead();if(sel==='cal')renderLower();mcp.invalidate('Google Calendar','list_events').catch(function(){})},
     function(err){var c=err&&err.code,m;
       if(c==='approval_required'||c==='consent_required'||c==='not_in_manifest'||c==='blocked_by_policy')m='Falta tu permiso para responder desde aquí';
@@ -628,12 +637,20 @@ function respond(e,status){if(!mcp||!e.id||(RSVP[e.id]&&RSVP[e.id].pending))retu
       else m='No sé si se envió; compruébalo en el calendario';
       RSVP[e.id]={pending:false,msg:m};if(sel==='cal')renderLower()})}
 function renderCalLower(){var c=S.cal,now=new Date(),rows=$('l-rows'),body=$('s-body');
-  $('l-title').textContent='Agenda';$('l-sub').textContent='Próximos tres días';$('s-title').textContent='Tiempo libre';$('s-sub').textContent='Hoy, de 9:00 a 18:00';$('s-seg').textContent='';
+  var wA=weekStart(wkOff),wB=weekStart(wkOff+1),wL=new Date(wB),rng;wL.setDate(wL.getDate()-1);rng=wA.getDate()+(wA.getMonth()!==wL.getMonth()?' '+fMon(wA):'')+'–'+wL.getDate()+' '+fMon(wL);
+  var pg=el('div','wkp');pg.setAttribute('role','group');pg.setAttribute('aria-label','Semana de la agenda');
+  var pv=el('button',null,'‹');pv.type='button';pv.setAttribute('aria-label','Semana anterior');pv.disabled=wkOff===0;pv.addEventListener('click',function(){setWeek(wkOff-1)});
+  var nx=el('button',null,'›');nx.type='button';nx.setAttribute('aria-label','Semana siguiente');nx.disabled=wkOff>=26;nx.addEventListener('click',function(){setWeek(wkOff+1)});
+  var lb0=el('button','lab',wkOff===0?'Esta semana':wkOff===1?'Próxima semana':rng);lb0.type='button';lb0.title='Volver a esta semana';lb0.disabled=wkOff===0;lb0.addEventListener('click',function(){setWeek(0)});
+  pg.appendChild(pv);pg.appendChild(lb0);pg.appendChild(nx);$('l-seg').appendChild(pg);
+  $('l-title').textContent='Agenda';$('l-sub').textContent=wkOff===0?'Desde hoy hasta el domingo':'Del '+rng;$('s-title').textContent='Tiempo libre';$('s-sub').textContent='Hoy, de 9:00 a 18:00';$('s-seg').textContent='';
   rows.textContent='';body.textContent='';
   if(!c.data){rows.appendChild(el('p','note',c.err||noMcpMsg?'Sin datos del calendario.':'Cargando calendario'));body.appendChild(el('p','cap','Sin datos'));return}
-  var f=calFocus(now);
-  var lastDay='';
-  f.up.slice(0,12).forEach(function(e){var dl=dayLabel(e.start,now);if(dl!==lastDay){rows.appendChild(el('div','dh tiny',dl+(sameDay(e.start,now)?'':' · '+dateStr(e.start))));lastDay=dl}
+  var f=calFocus(now),wk=S.wk,list;
+  if(wkOff>0){if(!wk.data){rows.appendChild(el('p','note',wk.err?'No se pudo cargar esa semana.':'Cargando semana'));list=[]}else list=wk.data.slice().sort(function(x,y){return x.start-y.start})}
+  else list=f.up.filter(function(e){return e.start<wB});
+  var lastDay='',shown=list.slice(0,40);
+  shown.forEach(function(e){var dl=dayLabel(e.start,now);if(dl!==lastDay){rows.appendChild(el('div','dh tiny',dl+(sameDay(e.start,now)?'':' · '+dateStr(e.start))));lastDay=dl}
     var href=e.join||e.link,ask=e.rs==='needsAction'&&e.id,on=!ask&&e.start<=now,r=el(href&&!ask&&!on?'a':'div',ask?'r ask':on?'r on':'r');if(href&&!ask&&!on){r.href=href;r.target='_blank';r.rel='noopener'}
     r.appendChild(icon('video'));var mid=el('div'),nm=el('div','nm');
     if((ask||on)&&href){var a=el('a',null,e.title);a.href=href;a.target='_blank';a.rel='noopener';nm.appendChild(a)}else nm.textContent=e.title;
@@ -648,7 +665,8 @@ function renderCalLower(){var c=S.cal,now=new Date(),rows=$('l-rows'),body=$('s-
       else{st=el('span','stt',e.rs==='tentative'?'Quizá':e.join?'Con enlace':'Sin enlace')}
       rt.appendChild(st);var ln=el('div','ln'),fi=el('i');fi.style.width=pct+'%';ln.appendChild(fi);rt.appendChild(ln)}
     r.appendChild(rt);rows.appendChild(r)});
-  if(!f.up.length)rows.appendChild(el('p','note','No hay reuniones en los próximos tres días.'));
+  if(!list.length&&(wkOff===0||wk.data))rows.appendChild(el('p','note',wkOff===0?'No te quedan reuniones esta semana.':'No hay reuniones esa semana.'));
+  if(list.length>=40)rows.appendChild(el('p','note','Se muestran las primeras 40 reuniones; puede haber más.'));
   rows.appendChild(el('p','note','No se muestran los eventos de todo el día ni las reuniones que has rechazado.'));
   /* lateral: tiempo libre y carga por hora */
   var fr=freeInfo(c.data,now),sb=el('div','sbig');sb.appendChild(el('b',null,fr.total?dur(fr.total).replace(' min',''):'0'));sb.appendChild(el('span',null,fr.total?(dur(fr.total).indexOf('min')>=0?'min libres':'libres'):'min libres'));body.appendChild(sb);
@@ -819,8 +837,8 @@ function renderLower(){$('l-seg').textContent='';$('wide').hidden=sel!=='lin';$(
 function renderAll(){KEYS.forEach(function(k){TILE[k]()});renderHead();renderLower()}
 
 /* ---------- conectores ---------- */
-var NORM={cal:normEvents,lin:normIssues,cla:normTrigs,done:normDone,ntf:normNtf};
-function after(k){if(k==='done'||k==='ntf'){if(k==='ntf')renderLinTile();if(sel==='lin')renderLower();return}TILE[k]();renderHead();if(sel===k)renderLower()}
+var NORM={wk:normEvents,cal:normEvents,lin:normIssues,cla:normTrigs,done:normDone,ntf:normNtf};
+function after(k){if(k==='wk'){if(sel==='cal')renderLower();return}if(k==='done'||k==='ntf'){if(k==='ntf')renderLinTile();if(sel==='lin')renderLower();return}TILE[k]();renderHead();if(sel===k)renderLower()}
 function accept(k,result){var r=result||{},p=r.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){p=null}}
   var s=S[k];s.err=null;s.at=(r.cache&&r.cache.storedAt)||Date.now();s.data=NORM[k](p);if(k==='lin'||k==='done')s.more=!!(p&&p.hasNextPage);after(k)}
 function reject(k,e){var s=S[k];s.err=e&&e.code?e:{code:'upstream_error',message:''};if(DENIED.indexOf(s.err.code)>=0)s.data=null;after(k)}
@@ -828,7 +846,12 @@ function watch(k,input){var s=S[k];if(unsub[k]){try{unsub[k]()}catch(e){}}s.inpu
   unsub[k]=mcp.watchTool(s.server,s.tool,input,function(ev){if(ev&&ev.type==='data')accept(k,ev.result);else reject(k,ev&&ev.error)},{refetchInterval:300000,cache:{staleTime:60000,gcTime:3600000}})}
 function loadOnce(k){var s=S[k];if(!mcp)return;mcp.callTool(s.server,s.tool,s.input).then(function(r){accept(k,r)},function(e){reject(k,e)})}
 var calDay='';
-function watchCal(){var a=new Date();a.setHours(0,0,0,0);var b=new Date(a);b.setDate(b.getDate()+3);calDay=localIso(a);
+var wkOff=0,MON=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function fMon(d){return MON[d.getMonth()]}
+function weekStart(off){var d=new Date();d.setHours(0,0,0,0);var wd=(d.getDay()+6)%7;d.setDate(d.getDate()-wd+7*(off||0));return d}
+function watchWk(){if(!mcp)return;var a=weekStart(wkOff),b=weekStart(wkOff+1);S.wk.data=null;S.wk.err=null;watch('wk',{startTime:localIso(a),endTime:localIso(b),orderBy:'startTime',pageSize:40})}
+function setWeek(off){wkOff=Math.max(0,Math.min(26,off));if(wkOff>0)watchWk();else{if(unsub.wk){try{unsub.wk()}catch(e){}unsub.wk=null}S.wk.data=null;S.wk.err=null}if(sel==='cal')renderLower()}
+function watchCal(){var a=new Date();a.setHours(0,0,0,0);var b=new Date(a);b.setDate(b.getDate()+3);var wkEnd=weekStart(1);if(wkEnd>b)b=wkEnd;calDay=localIso(a);
   watch('cal',{startTime:localIso(a),endTime:localIso(b),orderBy:'startTime',pageSize:40})}
 function noMcp(msg){noMcpMsg=msg||'Abre este panel en Claude con tu sesión iniciada para ver tus datos.';renderAll()}
 function start(){if(!window.claude||typeof window.claude.use!=='function'){noMcp();return}
